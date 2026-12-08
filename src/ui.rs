@@ -1,20 +1,24 @@
 //! Shared look and small Clutter helpers for shell UI.
 
-use crate::ffi::{self, ClutterActor, CoglColor, MetaDisplay, MtkRectangle};
+use crate::ffi::{self, ClutterActor, MetaDisplay, MtkRectangle};
 use gio::prelude::AppLaunchContextExt;
 use glib::prelude::*;
 use glib::translate::*;
 use std::ffi::{CStr, CString};
 
-pub const TEXT_COLOR: CoglColor = CoglColor::rgba(0xf0, 0xf0, 0xf0, 0xff);
-pub const HINT_COLOR: CoglColor = CoglColor::rgba(0x90, 0x90, 0x98, 0xff);
-pub const BOX_COLOR: CoglColor = CoglColor::rgba(0x1e, 0x1e, 0x24, 0xf8);
-pub const SELECTED_COLOR: CoglColor = CoglColor::rgba(0x35, 0x84, 0xe4, 0xff);
-pub const DIM_COLOR: CoglColor = CoglColor::rgba(0, 0, 0, 0xa0);
-pub const BUTTON_COLOR: CoglColor = CoglColor::rgba(0x3a, 0x3a, 0x44, 0xff);
-pub const DESTRUCTIVE_COLOR: CoglColor = CoglColor::rgba(0xc0, 0x1c, 0x28, 0xff);
-pub const TRANSPARENT: CoglColor = CoglColor::rgba(0, 0, 0, 0);
-pub const PANEL_HOVER_COLOR: CoglColor = CoglColor::rgba(0xff, 0xff, 0xff, 0x20);
+pub use crate::theme::Role;
+use crate::theme;
+
+pub const TEXT_COLOR: Role = Role::Text;
+pub const HINT_COLOR: Role = Role::Hint;
+pub const BOX_COLOR: Role = Role::Box;
+pub const SELECTED_COLOR: Role = Role::Selected;
+pub const ACCENT_COLOR: Role = Role::Accent;
+pub const DIM_COLOR: Role = Role::Dim;
+pub const BUTTON_COLOR: Role = Role::Button;
+pub const DESTRUCTIVE_COLOR: Role = Role::Destructive;
+pub const TRANSPARENT: Role = Role::Transparent;
+pub const PANEL_HOVER_COLOR: Role = theme::HOVER;
 
 pub const ROW_FONT: &CStr = c"Sans 12";
 pub const BODY_FONT: &CStr = c"Sans 11";
@@ -213,9 +217,13 @@ pub fn scroll_to_show(offset: usize, len: usize, max: usize, selected: usize) ->
 }
 
 /// A text actor. Returned actor is floating until parented.
-pub unsafe fn label(font: &CStr, text: &str, color: &CoglColor) -> *mut ClutterActor {
+pub unsafe fn label(font: &CStr, text: &str, role: Role) -> *mut ClutterActor {
     let text = CString::new(text.replace('\0', "")).unwrap_or_default();
-    unsafe { ffi::clutter_text_new_full(font.as_ptr(), text.as_ptr(), color) }
+    unsafe {
+        let label = ffi::clutter_text_new_full(font.as_ptr(), text.as_ptr(), &theme::color(role));
+        theme::text(label, role);
+        label
+    }
 }
 
 /// Replace a text actor's text.
@@ -237,10 +245,9 @@ pub unsafe fn list_row(
         let row = ffi::clutter_actor_new();
         ffi::clutter_actor_set_size(row, width, ROW_HEIGHT);
         if selected {
-            ffi::clutter_actor_set_background_color(row, &SELECTED_COLOR);
+            theme::background(row, SELECTED_COLOR);
         }
-        let text = CString::new(text.replace('\0', "")).unwrap_or_default();
-        let label = ffi::clutter_text_new_full(ROW_FONT.as_ptr(), text.as_ptr(), &TEXT_COLOR);
+        let label = label(ROW_FONT, text, TEXT_COLOR);
         ffi::clutter_text_set_ellipsize(label as *mut ffi::ClutterText, ffi::PANGO_ELLIPSIZE_END);
         // The icon slot is reserved even without an icon, so labels line up.
         if let Some(content) = icon {
@@ -275,7 +282,7 @@ pub fn panel_button(
         ffi::clutter_actor_set_reactive(button, 1);
         for &(x, y, w, h) in shapes {
             let shape = ffi::clutter_actor_new();
-            ffi::clutter_actor_set_background_color(shape, &TEXT_COLOR);
+            theme::background(shape, TEXT_COLOR);
             ffi::clutter_actor_set_size(shape, w, h);
             ffi::clutter_actor_set_position(shape, x, y);
             ffi::clutter_actor_add_child(button, shape);
@@ -293,13 +300,14 @@ pub fn panel_button(
 }
 
 /// A reactive button: filled box with a centered label. Floating until parented.
-pub unsafe fn button(text: &str, width: f32, height: f32, color: &CoglColor) -> *mut ClutterActor {
+pub unsafe fn button(text: &str, width: f32, height: f32, role: Role) -> *mut ClutterActor {
     unsafe {
         let b = ffi::clutter_actor_new();
         ffi::clutter_actor_set_size(b, width, height);
-        ffi::clutter_actor_set_background_color(b, color);
+        theme::background(b, role);
         ffi::clutter_actor_set_reactive(b, 1);
-        let l = label(BODY_FONT, text, &TEXT_COLOR);
+        let on = if matches!(role, Role::Accent | Role::Destructive) { Role::OnAccent } else { TEXT_COLOR };
+        let l = label(BODY_FONT, text, on);
         ffi::clutter_actor_add_child(b, l);
         let x = (width - ffi::clutter_actor_get_width(l)) / 2.0;
         let y = (height - ffi::clutter_actor_get_height(l)) / 2.0;

@@ -224,6 +224,8 @@ Logs: `journalctl --user -u gnutshell.service -b`.
   devices: click one to connect or disconnect it. Pairing needs "Bluetooth
   Settings"; gnutshell has no pairing agent of its own. "All Settings" opens
   GNOME Settings.
+- Light and dark style: the shell's own UI follows `color-scheme` (GNOME
+  Settings → Appearance, or the Dark Style switch) and changes at once.
 - Status icons left of the quick settings button: network, volume and, if UPower
   reports a battery, battery with its percentage. Scroll over the volume icon
   to change the default output's volume in steps of 5 % (up to 100 %), and
@@ -439,6 +441,7 @@ All mutter options work (`--help`).
 | `src/shortcuts.rs` | Pinned apps on the top bar |
 | `src/window_menu.rs` | Window menu: always on top, workspace moves |
 | `src/taskbar.rs` | Taskbar, plain or grouped, with window previews |
+| `src/theme.rs` | Light and dark colors, repainted when `color-scheme` changes |
 | `src/overview.rs` | Window tiles for the overview and Alt+Tab, with scrollbar |
 | `src/windows.rs` | Window list, change tracking and thumbnails for both |
 | `src/polkit.rs` | `PolkitAgentListener` subclass + authentication dialog |
@@ -463,7 +466,7 @@ All mutter options work (`--help`).
 | `src/session.rs` | Panel power button, session menu, logind actions |
 | `src/session/end_session.rs` | gnome-session's end-session dialog |
 | `src/icons.rs` | Icon theme lookup, SVG/PNG loading, window-to-app matching |
-| `src/ui.rs` | Shared colors, keysyms, Clutter helpers |
+| `src/ui.rs` | Shared color roles, keysyms, Clutter helpers |
 | `src/ffi.rs` | Hand-written FFI for the libmutter / Clutter / Cogl subset in use |
 | `dist/` | GDM session entry, systemd units, `install.sh` |
 | `build.rs` | pkg-config linking + rpath for `/usr/lib/mutter-51` |

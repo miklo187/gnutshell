@@ -27,9 +27,9 @@ const SHORTCUT_WIDTH: f32 = 40.0;
 /// Narrower entries show only their icon.
 const LABEL_MIN_WIDTH: f32 = 72.0;
 const MINIMIZED_OPACITY: u8 = 0x80;
-const ITEM_COLOR: ffi::CoglColor = ffi::CoglColor::rgba(0xff, 0xff, 0xff, 0x10);
-const HOVER_COLOR: ffi::CoglColor = ffi::CoglColor::rgba(0xff, 0xff, 0xff, 0x28);
-const FOCUS_COLOR: ffi::CoglColor = ffi::CoglColor::rgba(0xff, 0xff, 0xff, 0x38);
+const ITEM_COLOR: crate::theme::Role = crate::theme::Role::Overlay(0x10);
+const HOVER_COLOR: crate::theme::Role = crate::theme::Role::Overlay(0x28);
+const FOCUS_COLOR: crate::theme::Role = crate::theme::Role::Overlay(0x38);
 
 const PREVIEW_DELAY: Duration = Duration::from_millis(350);
 const PREVIEW_WIDTH: f32 = 360.0;
@@ -41,7 +41,7 @@ const GROUP_WIDTH: f32 = 44.0;
 const MARK_WIDTH: f32 = 8.0;
 const FOCUSED_MARK_WIDTH: f32 = 18.0;
 const MARK_HEIGHT: f32 = 3.0;
-const MARK_COLOR: ffi::CoglColor = ffi::CoglColor::rgba(0xff, 0xff, 0xff, 0x90);
+const MARK_COLOR: crate::theme::Role = crate::theme::Role::Overlay(0x90);
 /// One window in a group's preview.
 const TILE_MAX_WIDTH: f32 = 220.0;
 const TILE_MIN_WIDTH: f32 = 60.0;
@@ -209,17 +209,17 @@ impl Taskbar {
         display: *mut MetaDisplay,
         stage: *mut ClutterActor,
         pins: Rc<Pins>,
-        color: &ffi::CoglColor,
+        color: &crate::theme::Role,
     ) -> Rc<Self> {
         unsafe {
             let bar = ffi::clutter_actor_new();
-            ffi::clutter_actor_set_background_color(bar, color);
+            crate::theme::background(bar, *color);
             ffi::clutter_actor_set_reactive(bar, 1);
             ffi::clutter_actor_add_child(stage, bar);
             let marker = drag::new_marker(bar);
 
             let preview = ffi::clutter_actor_new();
-            ffi::clutter_actor_set_background_color(preview, &ui::BOX_COLOR);
+            crate::theme::background(preview, ui::BOX_COLOR);
             ffi::clutter_actor_hide(preview);
             ffi::clutter_actor_add_child(stage, preview);
 
@@ -332,7 +332,10 @@ impl Taskbar {
             let mark = (grouped && !members.is_empty())
                 .then(|| Mark { several: members.len() > 1, focused: item.content.has_window(focused) });
             let labelled = !grouped && matches!(item.content, Content::Window(_)) && width >= LABEL_MIN_WIDTH;
-            let drawn = (format!("{title}\u{1}{}{mark:?}{labelled}", icon.is_some()), width);
+            // The icon by identity: a changed one comes as new content, and the
+            // old one stays alive, with its address, while it is drawn.
+            let shown = icon.as_ref().map(|i| i.as_ptr());
+            let drawn = (format!("{title}\u{1}{shown:?}{mark:?}{labelled}"), width);
             if item.drawn != drawn {
                 // An entry without an icon is told apart by its title.
                 draw_item(item.actor, &title, icon.as_ref(), width, labelled || icon.is_none(), mark);
@@ -662,7 +665,7 @@ impl Taskbar {
                 Key::App(_) => ui::TRANSPARENT,
                 Key::Window(_) => ITEM_COLOR,
             };
-            unsafe { ffi::clutter_actor_set_background_color(item.actor, &color) };
+            unsafe { crate::theme::background(item.actor, color) };
         }
     }
 
@@ -745,7 +748,7 @@ impl Taskbar {
 
     unsafe fn draw_name(&self, name: &str) -> (f32, f32) {
         unsafe {
-            let probe = ui::label(ui::BODY_FONT, name, &ui::TEXT_COLOR);
+            let probe = ui::label(ui::BODY_FONT, name, ui::TEXT_COLOR);
             ffi::clutter_actor_add_child(self.preview, probe);
             let inner = ffi::clutter_actor_get_width(probe).min(PREVIEW_WIDTH).ceil();
             ffi::clutter_actor_destroy(probe);
@@ -756,7 +759,7 @@ impl Taskbar {
 
     unsafe fn add_preview_title(&self, text: &str, width: f32) {
         unsafe {
-            let title = ui::label(ui::BODY_FONT, text, &ui::TEXT_COLOR);
+            let title = ui::label(ui::BODY_FONT, text, ui::TEXT_COLOR);
             ffi::clutter_text_set_ellipsize(title as *mut ffi::ClutterText, ffi::PANGO_ELLIPSIZE_END);
             ffi::clutter_actor_set_width(title, width);
             ffi::clutter_actor_set_position(title, PREVIEW_PADDING, PREVIEW_PADDING);
@@ -788,10 +791,10 @@ impl Taskbar {
             ffi::clutter_actor_add_child(self.preview, tile);
             let focused = self.state.borrow().focused == Some(windows::id(window));
             let color = if focused { FOCUS_COLOR } else { ITEM_COLOR };
-            ffi::clutter_actor_set_background_color(tile, &color);
+            crate::theme::background(tile, color);
             windows::hover_highlight(tile, color, HOVER_COLOR);
 
-            let title = ui::label(ui::BODY_FONT, &windows::title(window), &ui::TEXT_COLOR);
+            let title = ui::label(ui::BODY_FONT, &windows::title(window), ui::TEXT_COLOR);
             ffi::clutter_text_set_ellipsize(title as *mut ffi::ClutterText, ffi::PANGO_ELLIPSIZE_END);
             ffi::clutter_actor_set_width(title, (width - CLOSE_SIZE - 3.0 * TILE_PADDING).max(1.0));
             ffi::clutter_actor_add_child(tile, title);
@@ -808,7 +811,7 @@ impl Taskbar {
                 ffi::clutter_actor_add_child(tile, picture);
             }
 
-            let close = ui::button("✕", CLOSE_SIZE, CLOSE_SIZE, &ui::BUTTON_COLOR);
+            let close = ui::button("✕", CLOSE_SIZE, CLOSE_SIZE, ui::BUTTON_COLOR);
             ffi::clutter_actor_set_position(close, width - CLOSE_SIZE - TILE_PADDING, TILE_PADDING);
             ffi::clutter_actor_add_child(tile, close);
 
@@ -940,7 +943,7 @@ fn draw_item(
         windows::add_icon(actor, icon, ICON_SIZE, icon_x, ((height - ICON_SIZE) / 2.0).floor());
         if with_label {
             let x = if icon.is_some() { 8.0 + ICON_SIZE + 8.0 } else { 8.0 };
-            let label = ui::label(ui::BODY_FONT, title, &ui::TEXT_COLOR);
+            let label = ui::label(ui::BODY_FONT, title, ui::TEXT_COLOR);
             ffi::clutter_text_set_ellipsize(label as *mut ffi::ClutterText, ffi::PANGO_ELLIPSIZE_END);
             ffi::clutter_actor_set_width(label, (width - x - 8.0).max(1.0));
             ffi::clutter_actor_add_child(actor, label);
@@ -948,7 +951,7 @@ fn draw_item(
             ffi::clutter_actor_set_position(label, x, y.floor());
         }
         if let Some(mark) = mark {
-            let color = if mark.focused { &ui::SELECTED_COLOR } else { &MARK_COLOR };
+            let color = if mark.focused { &ui::ACCENT_COLOR } else { &MARK_COLOR };
             let main = if mark.focused { FOCUSED_MARK_WIDTH } else { MARK_WIDTH };
             // A second, short piece says there are more windows.
             let second = if mark.several { 4.0 } else { 0.0 };
@@ -957,7 +960,7 @@ fn draw_item(
             for piece in [main, second] {
                 if piece > 0.0 {
                     let line = ffi::clutter_actor_new();
-                    ffi::clutter_actor_set_background_color(line, color);
+                    crate::theme::background(line, *color);
                     ffi::clutter_actor_set_size(line, piece, MARK_HEIGHT);
                     ffi::clutter_actor_set_position(line, x, height - MARK_HEIGHT);
                     ffi::clutter_actor_add_child(actor, line);

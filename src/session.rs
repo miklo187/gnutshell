@@ -33,7 +33,7 @@ const TITLE_FONT: &CStr = c"Sans Bold 14";
 const CONFIRM_BODY: &str = "Open apps will be closed. Unsaved work will be lost.";
 const BLOCKED_DIALOG_WIDTH: f32 = 520.0;
 const BLOCKED_BUTTON_WIDTH: f32 = 170.0;
-const HOVER_COLOR: ffi::CoglColor = ffi::CoglColor::rgba(0xff, 0xff, 0xff, 0x20);
+const HOVER_COLOR: crate::theme::Role = crate::theme::Role::Overlay(0x20);
 
 const LOGIND_NAME: &str = "org.freedesktop.login1";
 const LOGIND_PATH: &str = "/org/freedesktop/login1";
@@ -159,12 +159,12 @@ impl SessionMenu {
             ffi::clutter_actor_hide(overlay);
 
             let menu = ffi::clutter_actor_new();
-            ffi::clutter_actor_set_background_color(menu, &ui::BOX_COLOR);
+            crate::theme::background(menu, ui::BOX_COLOR);
             ffi::clutter_actor_set_reactive(menu, 1);
             ffi::clutter_actor_add_child(overlay, menu);
 
             let dialog = ffi::clutter_actor_new();
-            ffi::clutter_actor_set_background_color(dialog, &ui::BOX_COLOR);
+            crate::theme::background(dialog, ui::BOX_COLOR);
             ffi::clutter_actor_set_reactive(dialog, 1);
             ffi::clutter_actor_add_child(overlay, dialog);
 
@@ -195,6 +195,8 @@ impl SessionMenu {
         };
         menu.connect_signals();
         menu.update_button_icon();
+        let weak = Rc::downgrade(&menu);
+        crate::theme::on_change(move || with(&weak, |m| m.update_button_icon()));
         menu.query_logind();
         menu.export_end_session_dialog();
         menu
@@ -209,11 +211,11 @@ impl SessionMenu {
         });
         let b = self.button;
         button.connect_local("enter-event", false, move |_| {
-            unsafe { ffi::clutter_actor_set_background_color(b, &HOVER_COLOR) };
+            unsafe { crate::theme::background(b, HOVER_COLOR) };
             Some(false.to_value())
         });
         button.connect_local("leave-event", false, move |_| {
-            unsafe { ffi::clutter_actor_set_background_color(b, &ui::TRANSPARENT) };
+            unsafe { crate::theme::background(b, ui::TRANSPARENT) };
             Some(false.to_value())
         });
 
@@ -268,7 +270,7 @@ impl SessionMenu {
         self.build_rows();
         unsafe {
             self.layout_overlay();
-            ffi::clutter_actor_set_background_color(self.overlay, &ui::TRANSPARENT);
+            crate::theme::background(self.overlay, ui::TRANSPARENT);
             ffi::clutter_actor_hide(self.dialog);
             ffi::clutter_actor_show(self.menu);
         }
@@ -376,7 +378,7 @@ impl SessionMenu {
         let state = self.state.borrow();
         for (i, row) in state.rows.iter().enumerate() {
             let color = if i == selected { &ui::SELECTED_COLOR } else { &ui::TRANSPARENT };
-            unsafe { ffi::clutter_actor_set_background_color(*row, color) };
+            unsafe { crate::theme::background(*row, *color) };
         }
     }
 
@@ -388,7 +390,7 @@ impl SessionMenu {
         unsafe {
             ffi::clutter_actor_destroy_all_children(self.menu);
             for (i, action) in items.iter().copied().enumerate() {
-                let icon = icons::symbolic(action.icon(), &ui::TEXT_COLOR, ui::ROW_ICON_SIZE, scale, self.stage);
+                let icon = icons::symbolic(action.icon(), &crate::theme::color(ui::TEXT_COLOR), ui::ROW_ICON_SIZE, scale, self.stage);
                 let row = ui::list_row(action.label(), icon.as_ref(), inner_w, i == 0);
                 ffi::clutter_actor_set_position(row, MENU_PADDING, MENU_PADDING + i as f32 * ui::ROW_HEIGHT);
                 ffi::clutter_actor_set_reactive(row, 1);
@@ -441,7 +443,7 @@ impl SessionMenu {
             let inner = width - 2.0 * PADDING;
             let mut y = PADDING;
             for (font, text) in [(TITLE_FONT, title), (ui::BODY_FONT, body.as_str())] {
-                let l = ui::label(font, text, &ui::TEXT_COLOR);
+                let l = ui::label(font, text, ui::TEXT_COLOR);
                 ffi::clutter_text_set_line_wrap(l as *mut ffi::ClutterText, 1);
                 ffi::clutter_actor_set_width(l, inner);
                 ffi::clutter_actor_add_child(self.dialog, l);
@@ -450,8 +452,8 @@ impl SessionMenu {
             }
             y += SPACING;
 
-            let ok = ui::button(&confirm, button_width, DIALOG_BUTTON_HEIGHT, &ui::DESTRUCTIVE_COLOR);
-            let cancel = ui::button("Cancel", button_width, DIALOG_BUTTON_HEIGHT, &ui::BUTTON_COLOR);
+            let ok = ui::button(&confirm, button_width, DIALOG_BUTTON_HEIGHT, ui::DESTRUCTIVE_COLOR);
+            let cancel = ui::button("Cancel", button_width, DIALOG_BUTTON_HEIGHT, ui::BUTTON_COLOR);
             ffi::clutter_actor_add_child(self.dialog, ok);
             ffi::clutter_actor_add_child(self.dialog, cancel);
             ffi::clutter_actor_set_position(ok, width - PADDING - button_width, y);
@@ -477,7 +479,7 @@ impl SessionMenu {
                 ((mon_w - width) / 2.0).floor(),
                 ((mon_h - y) * 0.4).floor(),
             );
-            ffi::clutter_actor_set_background_color(self.overlay, &ui::DIM_COLOR);
+            crate::theme::background(self.overlay, ui::DIM_COLOR);
             ffi::clutter_actor_show(self.dialog);
         }
         self.state.borrow_mut().mode = Mode::Confirm { action, blocked };
@@ -508,7 +510,7 @@ impl SessionMenu {
         let scale = ui::primary_monitor_scale(self.display);
         let icon = icons::symbolic(
             Action::PowerOff.icon(),
-            &ui::TEXT_COLOR,
+            &crate::theme::color(ui::TEXT_COLOR),
             PANEL_ICON_SIZE,
             scale,
             self.stage,

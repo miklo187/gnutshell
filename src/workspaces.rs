@@ -22,7 +22,7 @@ const DOT: f32 = 8.0;
 const ACTIVE_DOT: f32 = 22.0;
 const DOT_GAP: f32 = 6.0;
 const INDICATOR_PADDING: f32 = 10.0;
-const DOT_COLOR: ffi::CoglColor = ffi::CoglColor::rgba(0xff, 0xff, 0xff, 0x70);
+const DOT_COLOR: crate::theme::Role = crate::theme::Role::Overlay(0x70);
 const SWITCH_MS: u32 = 250;
 
 /// What to change so that `empty` (per workspace: has no windows) follows
@@ -298,7 +298,7 @@ impl Workspaces {
                 ffi::clutter_actor_set_position(hit, x - DOT_GAP / 2.0, 0.0);
                 let dot = ffi::clutter_actor_new();
                 let color = if i == active { &ui::TEXT_COLOR } else { &DOT_COLOR };
-                ffi::clutter_actor_set_background_color(dot, color);
+                crate::theme::background(dot, *color);
                 ffi::clutter_actor_set_size(dot, w, DOT);
                 ffi::clutter_actor_set_position(dot, DOT_GAP / 2.0, ((height - DOT) / 2.0).floor());
                 ffi::clutter_actor_add_child(hit, dot);

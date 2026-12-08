@@ -27,7 +27,7 @@ const SLOT_PADDING: f32 = 6.0;
 const VOLUME_STEP: f64 = 0.05;
 const BUTTON_PRIMARY: u32 = 1;
 const BUTTON_MIDDLE: u32 = 2;
-const HOVER_COLOR: ffi::CoglColor = ffi::CoglColor::rgba(0xff, 0xff, 0xff, 0x20);
+const HOVER_COLOR: crate::theme::Role = crate::theme::Role::Overlay(0x20);
 
 const NM: &str = "org.freedesktop.NetworkManager";
 const NM_PATH: &str = "/org/freedesktop/NetworkManager";
@@ -118,7 +118,7 @@ impl StatusIcons {
             ffi::clutter_actor_set_content_gravity(icon, ffi::CLUTTER_CONTENT_GRAVITY_RESIZE_ASPECT);
             ffi::clutter_actor_set_position(icon, SLOT_PADDING, ((panel_height - ICON_SIZE) / 2.0).floor());
             ffi::clutter_actor_add_child(button, icon);
-            let text = ui::label(ui::BODY_FONT, "", &ui::TEXT_COLOR);
+            let text = ui::label(ui::BODY_FONT, "", ui::TEXT_COLOR);
             ffi::clutter_actor_add_child(button, text);
             ffi::clutter_actor_add_child(panel, button);
             Slot { button, icon, text }
@@ -152,6 +152,8 @@ impl StatusIcons {
         this.watch(UPOWER, UPOWER_DISPLAY, UPOWER_DEVICE, |s, proxy| {
             s.state.borrow_mut().battery = Some(proxy);
         });
+        let weak = Rc::downgrade(&this);
+        crate::theme::on_change(move || with(&weak, |s| s.layout()));
         this
     }
 
@@ -184,7 +186,7 @@ impl StatusIcons {
         let button = unsafe { gobj(button_ptr) };
         for (signal, color) in [("enter-event", HOVER_COLOR), ("leave-event", ui::TRANSPARENT)] {
             button.connect_local(signal, false, move |_| {
-                unsafe { ffi::clutter_actor_set_background_color(button_ptr, &color) };
+                unsafe { crate::theme::background(button_ptr, color) };
                 Some(false.to_value())
             });
         }
@@ -407,7 +409,7 @@ impl StatusIcons {
                     ffi::clutter_actor_hide(slot.button);
                     return 0.0;
                 };
-                let content = icons::symbolic(name, &ui::TEXT_COLOR, ICON_SIZE, scale, self.stage);
+                let content = icons::symbolic(name, &crate::theme::color(ui::TEXT_COLOR), ICON_SIZE, scale, self.stage);
                 let content = content.as_ref().map_or(std::ptr::null_mut(), |c| c.as_ptr() as *mut ffi::ClutterContent);
                 ffi::clutter_actor_set_content(slot.icon, content);
                 ui::set_text(slot.text, &look.text);

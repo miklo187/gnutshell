@@ -246,7 +246,7 @@ impl Notifications {
     ) -> Rc<Self> {
         let root = unsafe {
             let root = ffi::clutter_actor_new();
-            ffi::clutter_actor_set_background_color(root, &ui::BOX_COLOR);
+            crate::theme::background(root, ui::BOX_COLOR);
             ffi::clutter_actor_set_reactive(root, 1);
             ffi::clutter_actor_hide(root);
             ffi::clutter_actor_add_child(stage, root);
@@ -708,7 +708,7 @@ impl Notifications {
             let mut y = add_lines(self.root, &lines, x, PADDING - 2.0, text_width);
             y = y.max(PADDING + ICON_SIZE) + PADDING - 2.0;
 
-            let close = ui::button("✕", CLOSE_SIZE, CLOSE_SIZE, &ui::BUTTON_COLOR);
+            let close = ui::button("✕", CLOSE_SIZE, CLOSE_SIZE, ui::BUTTON_COLOR);
             ffi::clutter_actor_add_child(self.root, close);
             ffi::clutter_actor_set_position(close, width - CLOSE_SIZE - SPACING, SPACING);
             let weak = Rc::downgrade(self);
@@ -724,7 +724,7 @@ impl Notifications {
             if count > 0 {
                 let w = ((width - 2.0 * PADDING - (count - 1) as f32 * SPACING) / count as f32).floor();
                 for (i, (key, text)) in n.buttons.iter().take(count).enumerate() {
-                    let button = ui::button(text, w, BUTTON_HEIGHT, &ui::BUTTON_COLOR);
+                    let button = ui::button(text, w, BUTTON_HEIGHT, ui::BUTTON_COLOR);
                     ffi::clutter_actor_add_child(self.root, button);
                     ffi::clutter_actor_set_position(button, PADDING + i as f32 * (w + SPACING), y);
                     let weak = Rc::downgrade(self);
@@ -749,7 +749,7 @@ impl Notifications {
             return;
         }
         unsafe {
-            let copy = ui::button("", CLOSE_SIZE, CLOSE_SIZE, &ui::BUTTON_COLOR);
+            let copy = ui::button("", CLOSE_SIZE, CLOSE_SIZE, ui::BUTTON_COLOR);
             ffi::clutter_actor_add_child(parent, copy);
             ffi::clutter_actor_set_position(copy, x, SPACING);
             self.set_button_icon(copy, "edit-copy-symbolic", "⧉", scale);
@@ -775,10 +775,10 @@ impl Notifications {
     fn set_button_icon(&self, button: *mut ClutterActor, name: &str, fallback: &str, scale: f32) {
         unsafe {
             ffi::clutter_actor_destroy_all_children(button);
-            let icon = icons::symbolic(name, &ui::TEXT_COLOR, COPY_ICON_SIZE, scale, self.stage);
+            let icon = icons::symbolic(name, &crate::theme::color(ui::TEXT_COLOR), COPY_ICON_SIZE, scale, self.stage);
             let child = match &icon {
                 Some(content) => ui::icon_actor(content, COPY_ICON_SIZE),
-                None => ui::label(ui::BODY_FONT, fallback, &ui::TEXT_COLOR),
+                None => ui::label(ui::BODY_FONT, fallback, ui::TEXT_COLOR),
             };
             ffi::clutter_actor_add_child(button, child);
             let w = ffi::clutter_actor_get_width(child);
@@ -817,7 +817,7 @@ fn with(weak: &Weak<Notifications>, f: impl FnOnce(&Rc<Notifications>)) {
 /// from (`x`, `y`). Returns the y below the last one.
 unsafe fn add_lines(
     parent: *mut ClutterActor,
-    lines: &[(&CStr, &str, &ffi::CoglColor, f32)],
+    lines: &[(&CStr, &str, &crate::theme::Role, f32)],
     x: f32,
     mut y: f32,
     width: f32,
@@ -828,12 +828,12 @@ unsafe fn add_lines(
         }
         unsafe {
             // The height of a one-line label caps the wrapped one.
-            let probe = ui::label(font, "Ag", color);
+            let probe = ui::label(font, "Ag", *color);
             ffi::clutter_actor_add_child(parent, probe);
             let line = ffi::clutter_actor_get_height(probe);
             ffi::clutter_actor_destroy(probe);
 
-            let label = ui::label(font, text, color);
+            let label = ui::label(font, text, *color);
             let ct = label as *mut ClutterText;
             ffi::clutter_text_set_ellipsize(ct, ffi::PANGO_ELLIPSIZE_END);
             if max_lines > 1.0 {

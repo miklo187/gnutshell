@@ -73,7 +73,7 @@ pub fn drop_at(spans: &[Span], x: f32) -> Option<(Option<String>, f32)> {
 pub fn new_marker(parent: *mut ClutterActor) -> *mut ClutterActor {
     unsafe {
         let marker = ffi::clutter_actor_new();
-        ffi::clutter_actor_set_background_color(marker, &ui::SELECTED_COLOR);
+        crate::theme::background(marker, ui::ACCENT_COLOR);
         ffi::clutter_actor_hide(marker);
         ffi::clutter_actor_add_child(parent, marker);
         marker

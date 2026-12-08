@@ -275,11 +275,12 @@ fn queue(weak: &Weak<Tracker>) {
 }
 
 /// Make `actor` highlight while the pointer is over it.
-pub fn hover_highlight(actor: *mut ClutterActor, normal: ffi::CoglColor, hover: ffi::CoglColor) {
+pub fn hover_highlight(actor: *mut ClutterActor, normal: crate::theme::Role, hover: crate::theme::Role) {
+    unsafe { crate::theme::background(actor, normal) };
     let object = unsafe { gobj(actor) };
-    for (signal, color) in [("enter-event", hover), ("leave-event", normal)] {
+    for (signal, role) in [("enter-event", hover), ("leave-event", normal)] {
         object.connect_local(signal, false, move |_| {
-            unsafe { ffi::clutter_actor_set_background_color(actor, &color) };
+            unsafe { crate::theme::background(actor, role) };
             Some(false.to_value())
         });
     }

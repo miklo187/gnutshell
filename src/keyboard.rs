@@ -18,7 +18,7 @@ use std::rc::{Rc, Weak};
 const SCHEMA: &str = "org.gnome.desktop.input-sources";
 const MAX_LAYOUTS: usize = 4;
 const INDICATOR_FONT: &CStr = c"Sans Bold 10";
-const HOVER_COLOR: ffi::CoglColor = ffi::CoglColor::rgba(0xff, 0xff, 0xff, 0x20);
+const HOVER_COLOR: crate::theme::Role = crate::theme::Role::Overlay(0x20);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Source {
@@ -92,7 +92,7 @@ impl InputSources {
         let this = unsafe {
             let indicator = ffi::clutter_actor_new();
             ffi::clutter_actor_set_reactive(indicator, 1);
-            let label = ui::label(INDICATOR_FONT, "", &ui::TEXT_COLOR);
+            let label = ui::label(INDICATOR_FONT, "", ui::TEXT_COLOR);
             ffi::clutter_actor_add_child(indicator, label);
             ffi::clutter_actor_add_child(panel, indicator);
             ffi::clutter_actor_hide(indicator);
@@ -133,11 +133,11 @@ impl InputSources {
         });
         let i = self.indicator;
         indicator.connect_local("enter-event", false, move |_| {
-            unsafe { ffi::clutter_actor_set_background_color(i, &HOVER_COLOR) };
+            unsafe { crate::theme::background(i, HOVER_COLOR) };
             Some(false.to_value())
         });
         indicator.connect_local("leave-event", false, move |_| {
-            unsafe { ffi::clutter_actor_set_background_color(i, &ui::TRANSPARENT) };
+            unsafe { crate::theme::background(i, ui::TRANSPARENT) };
             Some(false.to_value())
         });
     }

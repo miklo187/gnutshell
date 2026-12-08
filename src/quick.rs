@@ -22,7 +22,7 @@ const SWITCH_WIDTH: f32 = 36.0;
 const SWITCH_HEIGHT: f32 = 20.0;
 const KNOB_SIZE: f32 = 14.0;
 const NOTE_FONT: &CStr = c"Sans 9";
-const OFF_COLOR: ffi::CoglColor = ffi::CoglColor::rgba(0x50, 0x50, 0x5a, 0xff);
+const OFF_COLOR: crate::theme::Role = crate::theme::Role::Off;
 
 /// When night light is on, in words, from its settings.
 fn schedule_text(automatic: bool, from: f64, to: f64) -> String {
@@ -97,7 +97,7 @@ impl QuickSettings {
             ffi::clutter_actor_set_reactive(overlay, 1);
             ffi::clutter_actor_hide(overlay);
             let menu = ffi::clutter_actor_new();
-            ffi::clutter_actor_set_background_color(menu, &ui::BOX_COLOR);
+            crate::theme::background(menu, ui::BOX_COLOR);
             ffi::clutter_actor_set_reactive(menu, 1);
             ffi::clutter_actor_add_child(overlay, menu);
             ffi::clutter_actor_add_child(stage, overlay);
@@ -124,6 +124,10 @@ impl QuickSettings {
     fn connect_signals(self: &Rc<Self>) {
         crate::windows::hover_highlight(self.button, ui::TRANSPARENT, ui::PANEL_HOVER_COLOR);
         let weak = Rc::downgrade(self);
+        crate::theme::on_change({
+            let weak = weak.clone();
+            move || with(&weak, |q| q.update_icon())
+        });
         unsafe { gobj(self.button) }.connect_local("button-press-event", false, move |_| {
             with(&weak, |q| q.open());
             Some(true.to_value())
@@ -170,7 +174,7 @@ impl QuickSettings {
 
     fn update_icon(&self) {
         let scale = ui::primary_monitor_scale(self.display);
-        let content = icons::symbolic("emblem-system-symbolic", &ui::TEXT_COLOR, ICON_SIZE, scale, self.stage);
+        let content = icons::symbolic("emblem-system-symbolic", &crate::theme::color(ui::TEXT_COLOR), ICON_SIZE, scale, self.stage);
         let content = content.as_ref().map_or(std::ptr::null_mut(), |c| c.as_ptr() as *mut ffi::ClutterContent);
         unsafe { ffi::clutter_actor_set_content(self.button_icon, content) };
     }
@@ -330,8 +334,8 @@ impl QuickSettings {
             ffi::clutter_actor_add_child(self.menu, row);
 
             let text_width = width - 24.0 - if switch.is_some() { SWITCH_WIDTH + 8.0 } else { 0.0 };
-            let line = |font: &CStr, text: &str, color: &ffi::CoglColor| {
-                let label = ui::label(font, text, color);
+            let line = |font: &CStr, text: &str, color: &crate::theme::Role| {
+                let label = ui::label(font, text, *color);
                 ffi::clutter_text_set_ellipsize(label as *mut ffi::ClutterText, ffi::PANGO_ELLIPSIZE_END);
                 ffi::clutter_actor_set_width(label, text_width);
                 ffi::clutter_actor_add_child(row, label);
@@ -353,12 +357,12 @@ impl QuickSettings {
             if let Some(on) = switch {
                 let track = ffi::clutter_actor_new();
                 ffi::clutter_actor_set_size(track, SWITCH_WIDTH, SWITCH_HEIGHT);
-                ffi::clutter_actor_set_background_color(track, if on { &ui::SELECTED_COLOR } else { &OFF_COLOR });
+                crate::theme::background(track, if on { ui::ACCENT_COLOR } else { OFF_COLOR });
                 ffi::clutter_actor_set_position(track, width - SWITCH_WIDTH - 12.0, (ROW_HEIGHT - SWITCH_HEIGHT) / 2.0);
                 ffi::clutter_actor_add_child(row, track);
                 let knob = ffi::clutter_actor_new();
                 ffi::clutter_actor_set_size(knob, KNOB_SIZE, KNOB_SIZE);
-                ffi::clutter_actor_set_background_color(knob, &ui::TEXT_COLOR);
+                crate::theme::background(knob, crate::theme::Role::Knob);
                 let gap = (SWITCH_HEIGHT - KNOB_SIZE) / 2.0;
                 ffi::clutter_actor_set_position(knob, if on { SWITCH_WIDTH - KNOB_SIZE - gap } else { gap }, gap);
                 ffi::clutter_actor_add_child(track, knob);
@@ -379,7 +383,7 @@ impl QuickSettings {
             let line = ffi::clutter_actor_new();
             ffi::clutter_actor_set_size(line, WIDTH - 2.0 * PADDING, 1.0);
             ffi::clutter_actor_set_position(line, PADDING, y + 4.0);
-            ffi::clutter_actor_set_background_color(line, &OFF_COLOR);
+            crate::theme::background(line, OFF_COLOR);
             ffi::clutter_actor_add_child(self.menu, line);
         }
         y + 9.0

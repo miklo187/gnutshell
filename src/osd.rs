@@ -19,8 +19,8 @@ const ICON_SIZE: f32 = 24.0;
 const PADDING: f32 = 16.0;
 const BAR_HEIGHT: f32 = 6.0;
 const LABEL_FONT: &CStr = c"Sans Bold 11";
-const BAR_BG: ffi::CoglColor = ffi::CoglColor::rgba(0xff, 0xff, 0xff, 0x30);
-const OVERAMP_COLOR: ffi::CoglColor = ffi::CoglColor::rgba(0xff, 0x7b, 0x63, 0xff);
+const BAR_BG: crate::theme::Role = crate::theme::Role::Overlay(0x30);
+const OVERAMP_COLOR: crate::theme::Role = crate::theme::Role::Error;
 
 /// What to show. `level` is in `0..=max_level`; `max_level` above 1 means
 /// over-amplification (e.g. volume above 100 %).
@@ -51,7 +51,7 @@ impl Osd {
     pub fn new(display: *mut MetaDisplay, stage: *mut ClutterActor) -> Rc<Self> {
         unsafe {
             let root = ffi::clutter_actor_new();
-            ffi::clutter_actor_set_background_color(root, &ui::BOX_COLOR);
+            crate::theme::background(root, ui::BOX_COLOR);
             ffi::clutter_actor_hide(root);
             ffi::clutter_actor_add_child(stage, root);
             Rc::new(Self { display, stage, root, hide_timeout: RefCell::default() })
@@ -75,7 +75,7 @@ impl Osd {
 
             let right = width - PADDING;
             if let Some(text) = request.label.as_deref().filter(|t| !t.is_empty()) {
-                let label = ui::label(LABEL_FONT, text, &ui::TEXT_COLOR);
+                let label = ui::label(LABEL_FONT, text, ui::TEXT_COLOR);
                 ffi::clutter_text_set_ellipsize(label as *mut ffi::ClutterText, ffi::PANGO_ELLIPSIZE_END);
                 ffi::clutter_actor_add_child(self.root, label);
                 // With a level bar the label sits above it; alone it's centered.
@@ -95,7 +95,7 @@ impl Osd {
                     ((HEIGHT - BAR_HEIGHT) / 2.0).floor()
                 };
                 let bg = ffi::clutter_actor_new();
-                ffi::clutter_actor_set_background_color(bg, &BAR_BG);
+                crate::theme::background(bg, BAR_BG);
                 ffi::clutter_actor_set_size(bg, bar_w, BAR_HEIGHT);
                 ffi::clutter_actor_set_position(bg, x, y);
                 ffi::clutter_actor_add_child(self.root, bg);
@@ -103,14 +103,14 @@ impl Osd {
                 let over = marker.is_some_and(|m| fill > m);
                 let bar = ffi::clutter_actor_new();
                 let color = if over { &OVERAMP_COLOR } else { &ui::TEXT_COLOR };
-                ffi::clutter_actor_set_background_color(bar, color);
+                crate::theme::background(bar, *color);
                 ffi::clutter_actor_set_size(bar, (bar_w as f64 * fill).round() as f32, BAR_HEIGHT);
                 ffi::clutter_actor_set_position(bar, x, y);
                 ffi::clutter_actor_add_child(self.root, bar);
 
                 if let Some(m) = marker {
                     let tick = ffi::clutter_actor_new();
-                    ffi::clutter_actor_set_background_color(tick, &ui::BOX_COLOR);
+                    crate::theme::background(tick, ui::BOX_COLOR);
                     ffi::clutter_actor_set_size(tick, 2.0, BAR_HEIGHT);
                     ffi::clutter_actor_set_position(tick, x + (bar_w as f64 * m) as f32 - 1.0, y);
                     ffi::clutter_actor_add_child(self.root, tick);
@@ -167,7 +167,7 @@ fn icon_content(icon: &gio::Icon, scale: f32, stage: *mut ClutterActor) -> Optio
         return themed
             .names()
             .iter()
-            .find_map(|name| icons::symbolic(name, &ui::TEXT_COLOR, ICON_SIZE, scale, stage));
+            .find_map(|name| icons::symbolic(name, &crate::theme::color(ui::TEXT_COLOR), ICON_SIZE, scale, stage));
     }
     icons::content(Some(icon), ICON_SIZE, scale, stage)
 }

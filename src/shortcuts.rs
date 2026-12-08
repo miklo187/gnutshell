@@ -80,6 +80,11 @@ impl TopShortcuts {
         self.refresh();
     }
 
+    /// Have the next refresh rebuild the buttons, as their icons may differ.
+    pub fn invalidate(&self) {
+        self.state.borrow_mut().drawn = None;
+    }
+
     /// Bring the buttons up to date. They are rebuilt only on change, so that
     /// a changing window title does not replace the one under the pointer.
     pub fn refresh(self: &Rc<Self>) {
@@ -134,7 +139,7 @@ impl TopShortcuts {
             );
             if running {
                 let mark = ffi::clutter_actor_new();
-                ffi::clutter_actor_set_background_color(mark, &ui::TEXT_COLOR);
+                crate::theme::background(mark, ui::TEXT_COLOR);
                 ffi::clutter_actor_set_size(mark, MARK_WIDTH, MARK_HEIGHT);
                 ffi::clutter_actor_set_position(
                     mark,

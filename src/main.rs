@@ -27,6 +27,7 @@ mod shortcuts;
 mod status;
 mod switcher;
 mod taskbar;
+mod theme;
 mod ui;
 mod window_menu;
 mod windows;

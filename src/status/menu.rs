@@ -19,7 +19,7 @@ const TRACK_HEIGHT: f32 = 6.0;
 const KNOB_SIZE: f32 = 14.0;
 const SLIDER_X: f32 = PADDING + MUTE_SIZE + 12.0;
 const SLIDER_WIDTH: f32 = WIDTH - SLIDER_X - PERCENT_WIDTH - PADDING;
-const TRACK_COLOR: ffi::CoglColor = ffi::CoglColor::rgba(0x50, 0x50, 0x5a, 0xff);
+const TRACK_COLOR: crate::theme::Role = crate::theme::Role::Off;
 
 /// The menu's actors. The inner ones exist only while it is open.
 pub struct Menu {
@@ -74,7 +74,7 @@ impl Menu {
             ffi::clutter_actor_set_reactive(overlay, 1);
             ffi::clutter_actor_hide(overlay);
             let panel_box = ffi::clutter_actor_new();
-            ffi::clutter_actor_set_background_color(panel_box, &ui::BOX_COLOR);
+            crate::theme::background(panel_box, ui::BOX_COLOR);
             ffi::clutter_actor_set_reactive(panel_box, 1);
             ffi::clutter_actor_add_child(overlay, panel_box);
             ffi::clutter_actor_add_child(stage, overlay);
@@ -244,7 +244,7 @@ impl StatusIcons {
             let line = ffi::clutter_actor_new();
             ffi::clutter_actor_set_size(line, WIDTH - 2.0 * PADDING, 1.0);
             ffi::clutter_actor_set_position(line, PADDING, y + 4.0);
-            ffi::clutter_actor_set_background_color(line, &TRACK_COLOR);
+            crate::theme::background(line, TRACK_COLOR);
             ffi::clutter_actor_add_child(self.menu.panel_box, line);
         }
         y + 9.0
@@ -255,7 +255,7 @@ impl StatusIcons {
     unsafe fn add_slider(self: &Rc<Self>, direction: Direction, top: f32, left: f32) -> Slider {
         let panel_box = self.menu.panel_box;
         unsafe {
-            let mute = ui::button("", MUTE_SIZE, MUTE_SIZE, &ui::BUTTON_COLOR);
+            let mute = ui::button("", MUTE_SIZE, MUTE_SIZE, ui::BUTTON_COLOR);
             ffi::clutter_actor_add_child(panel_box, mute);
             ffi::clutter_actor_set_position(mute, PADDING, top);
             let mute_icon = ffi::clutter_actor_new();
@@ -276,16 +276,16 @@ impl StatusIcons {
             ffi::clutter_actor_set_position(slider, SLIDER_X, top);
             ffi::clutter_actor_set_reactive(slider, 1);
             ffi::clutter_actor_add_child(panel_box, slider);
-            let part = |width: f32, height: f32, color: &ffi::CoglColor| {
+            let part = |width: f32, height: f32, color: &crate::theme::Role| {
                 let actor = ffi::clutter_actor_new();
                 ffi::clutter_actor_set_size(actor, width, height);
                 ffi::clutter_actor_set_position(actor, 0.0, (SLIDER_HEIGHT - height) / 2.0);
-                ffi::clutter_actor_set_background_color(actor, color);
+                crate::theme::background(actor, *color);
                 ffi::clutter_actor_add_child(slider, actor);
                 actor
             };
             part(SLIDER_WIDTH, TRACK_HEIGHT, &TRACK_COLOR);
-            let fill = part(0.0, TRACK_HEIGHT, &ui::SELECTED_COLOR);
+            let fill = part(0.0, TRACK_HEIGHT, &ui::ACCENT_COLOR);
             let knob = part(KNOB_SIZE, KNOB_SIZE, &ui::TEXT_COLOR);
             let weak = Rc::downgrade(self);
             gobj(slider).connect_local("button-press-event", false, move |args| {
@@ -312,7 +312,7 @@ impl StatusIcons {
                 });
             }
 
-            let percent = ui::label(ui::BODY_FONT, "100%", &ui::TEXT_COLOR);
+            let percent = ui::label(ui::BODY_FONT, "100%", ui::TEXT_COLOR);
             ffi::clutter_actor_add_child(panel_box, percent);
             let y = top + (SLIDER_HEIGHT - ffi::clutter_actor_get_height(percent)) / 2.0;
             ffi::clutter_actor_set_position(percent, SLIDER_X + SLIDER_WIDTH + 10.0, y.floor());
@@ -330,12 +330,12 @@ impl StatusIcons {
     ) -> f32 {
         let scale = ui::primary_monitor_scale(self.display);
         unsafe {
-            let heading = ui::label(ui::BODY_FONT, title, &ui::HINT_COLOR);
+            let heading = ui::label(ui::BODY_FONT, title, ui::HINT_COLOR);
             ffi::clutter_actor_add_child(self.menu.panel_box, heading);
             ffi::clutter_actor_set_position(heading, PADDING + 12.0, y);
             y += ffi::clutter_actor_get_height(heading) + 4.0;
 
-            let check = icons::symbolic("object-select-symbolic", &ui::TEXT_COLOR, ui::ROW_ICON_SIZE, scale, self.stage);
+            let check = icons::symbolic("object-select-symbolic", &crate::theme::color(ui::TEXT_COLOR), ui::ROW_ICON_SIZE, scale, self.stage);
             for device in devices {
                 let icon = check.as_ref().filter(|_| device.active);
                 let target = device.target.clone();
@@ -367,7 +367,7 @@ impl StatusIcons {
             let object = gobj(row);
             for (signal, color) in [("enter-event", super::HOVER_COLOR), ("leave-event", ui::TRANSPARENT)] {
                 object.connect_local(signal, false, move |_| {
-                    ffi::clutter_actor_set_background_color(row, &color);
+                    crate::theme::background(row, color);
                     Some(false.to_value())
                 });
             }
@@ -391,8 +391,8 @@ impl StatusIcons {
                 Direction::Input => microphone_icon(volume.muted, volume.level),
             };
             unsafe {
-                let color = if volume.muted { &ui::HINT_COLOR } else { &ui::SELECTED_COLOR };
-                ffi::clutter_actor_set_background_color(slider.fill, color);
+                let color = if volume.muted { &ui::HINT_COLOR } else { &ui::ACCENT_COLOR };
+                crate::theme::background(slider.fill, *color);
                 ffi::clutter_actor_set_width(slider.fill, (SLIDER_WIDTH * shown).round());
                 ffi::clutter_actor_set_position(
                     slider.knob,
@@ -400,7 +400,7 @@ impl StatusIcons {
                     (SLIDER_HEIGHT - KNOB_SIZE) / 2.0,
                 );
                 ui::set_text(slider.percent, &format!("{}%", (volume.level * 100.0).round()));
-                let content = icons::symbolic(name, &ui::TEXT_COLOR, ICON_SIZE, scale, self.stage);
+                let content = icons::symbolic(name, &crate::theme::color(ui::TEXT_COLOR), ICON_SIZE, scale, self.stage);
                 let content = content.as_ref().map_or(std::ptr::null_mut(), |c| c.as_ptr() as *mut ffi::ClutterContent);
                 ffi::clutter_actor_set_content(slider.mute_icon, content);
             }

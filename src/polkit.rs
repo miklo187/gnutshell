@@ -10,7 +10,7 @@
 //! instead (like `pkttyagent --process`), which lets it run nested next to
 //! gnome-shell, whose agent already owns the session.
 
-use crate::ffi::{self, ClutterActor, ClutterText, CoglColor, MetaDisplay};
+use crate::ffi::{self, ClutterActor, ClutterText, MetaDisplay};
 use crate::ui::{self, gobj};
 use gio::prelude::*;
 use glib::subclass::prelude::*;
@@ -33,8 +33,8 @@ const TITLE_FONT: &CStr = c"Sans Bold 14";
 const BODY_FONT: &CStr = ui::BODY_FONT;
 const ENTRY_FONT: &CStr = c"Sans 12";
 
-const ERROR_COLOR: CoglColor = CoglColor::rgba(0xff, 0x7b, 0x63, 0xff);
-const ENTRY_BG: CoglColor = CoglColor::rgba(0x2a, 0x2a, 0x32, 0xff);
+const ERROR_COLOR: crate::theme::Role = crate::theme::Role::Error;
+const ENTRY_BG: crate::theme::Role = crate::theme::Role::Entry;
 
 const BULLET: u32 = '\u{2022}' as u32;
 
@@ -325,35 +325,35 @@ impl AuthDialog {
     fn new(display: *mut MetaDisplay, stage: *mut ClutterActor) -> Rc<Self> {
         let dialog = unsafe {
             let overlay = ffi::clutter_actor_new();
-            ffi::clutter_actor_set_background_color(overlay, &ui::DIM_COLOR);
+            crate::theme::background(overlay, ui::DIM_COLOR);
             ffi::clutter_actor_set_reactive(overlay, 1);
             ffi::clutter_actor_hide(overlay);
 
             let panel = ffi::clutter_actor_new();
-            ffi::clutter_actor_set_background_color(panel, &ui::BOX_COLOR);
+            crate::theme::background(panel, ui::BOX_COLOR);
             ffi::clutter_actor_add_child(overlay, panel);
 
-            let title = ui::label(TITLE_FONT, "Authentication Required", &ui::TEXT_COLOR);
-            let message = ui::label(BODY_FONT, "", &ui::TEXT_COLOR);
+            let title = ui::label(TITLE_FONT, "Authentication Required", ui::TEXT_COLOR);
+            let message = ui::label(BODY_FONT, "", ui::TEXT_COLOR);
             ffi::clutter_text_set_line_wrap(message as *mut ClutterText, 1);
-            let user = ui::label(BODY_FONT, "", &ui::HINT_COLOR);
-            let prompt = ui::label(BODY_FONT, "", &ui::TEXT_COLOR);
+            let user = ui::label(BODY_FONT, "", ui::HINT_COLOR);
+            let prompt = ui::label(BODY_FONT, "", ui::TEXT_COLOR);
 
             let entry_bg = ffi::clutter_actor_new();
-            ffi::clutter_actor_set_background_color(entry_bg, &ENTRY_BG);
-            let entry = ui::label(ENTRY_FONT, "", &ui::TEXT_COLOR);
+            crate::theme::background(entry_bg, ENTRY_BG);
+            let entry = ui::label(ENTRY_FONT, "", ui::TEXT_COLOR);
             let text = entry as *mut ClutterText;
             ffi::clutter_text_set_activatable(text, 1);
             ffi::clutter_text_set_single_line_mode(text, 1);
-            ffi::clutter_text_set_cursor_color(text, &ui::TEXT_COLOR);
+            crate::theme::cursor(text.cast(), ui::TEXT_COLOR);
             ffi::clutter_actor_set_reactive(entry, 1);
             ffi::clutter_actor_add_child(entry_bg, entry);
 
-            let status = ui::label(BODY_FONT, "", &ERROR_COLOR);
+            let status = ui::label(BODY_FONT, "", ERROR_COLOR);
             ffi::clutter_text_set_line_wrap(status as *mut ClutterText, 1);
 
-            let cancel_button = ui::button("Cancel", BUTTON_WIDTH, BUTTON_HEIGHT, &ui::BUTTON_COLOR);
-            let ok_button = ui::button("Authenticate", BUTTON_WIDTH, BUTTON_HEIGHT, &ui::SELECTED_COLOR);
+            let cancel_button = ui::button("Cancel", BUTTON_WIDTH, BUTTON_HEIGHT, ui::BUTTON_COLOR);
+            let ok_button = ui::button("Authenticate", BUTTON_WIDTH, BUTTON_HEIGHT, ui::ACCENT_COLOR);
 
             for a in [title, message, user, prompt, entry_bg, status, cancel_button, ok_button] {
                 ffi::clutter_actor_add_child(panel, a);

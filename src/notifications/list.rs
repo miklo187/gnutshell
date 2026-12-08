@@ -31,8 +31,8 @@ const CLOCK_PADDING: f32 = 14.0;
 const BELL_WIDTH: f32 = 32.0;
 const BELL_ICON_SIZE: f32 = 16.0;
 const HEADER_FONT: &CStr = c"Sans Bold 12";
-const HOVER_COLOR: ffi::CoglColor = ffi::CoglColor::rgba(0xff, 0xff, 0xff, 0x20);
-const CARD_COLOR: ffi::CoglColor = ffi::CoglColor::rgba(0x2a, 0x2a, 0x32, 0xff);
+const HOVER_COLOR: crate::theme::Role = crate::theme::Role::Overlay(0x20);
+const CARD_COLOR: crate::theme::Role = crate::theme::Role::Entry;
 
 /// Closed notifications, the one that arrived last first.
 #[derive(Default)]
@@ -132,7 +132,7 @@ impl ListView {
             ffi::clutter_actor_set_reactive(overlay, 1);
             ffi::clutter_actor_hide(overlay);
             let panel_box = ffi::clutter_actor_new();
-            ffi::clutter_actor_set_background_color(panel_box, &ui::BOX_COLOR);
+            crate::theme::background(panel_box, ui::BOX_COLOR);
             ffi::clutter_actor_set_reactive(panel_box, 1);
             ffi::clutter_actor_add_child(overlay, panel_box);
             ffi::clutter_actor_add_child(stage, overlay);
@@ -171,6 +171,8 @@ impl Notifications {
             settings.connect_changed(Some("show-banners"), move |_, _| with(&weak, |n| n.update_bell()));
         }
         self.update_bell();
+        let weak = Rc::downgrade(self);
+        crate::theme::on_change(move || with(&weak, |n| n.update_bell()));
 
         let overlay = unsafe { gobj(self.view.overlay) };
         let weak = Rc::downgrade(self);
@@ -379,9 +381,9 @@ impl Notifications {
         let unread = self.state.borrow().list.unread;
         let quiet = self.settings.as_ref().is_some_and(|s| !s.boolean("show-banners"));
         let name = if quiet { "notifications-disabled-symbolic" } else { "preferences-system-notifications-symbolic" };
-        let color = if unread { &ui::SELECTED_COLOR } else { &ui::TEXT_COLOR };
+        let color = if unread { &ui::ACCENT_COLOR } else { &ui::TEXT_COLOR };
         let scale = ui::primary_monitor_scale(self.display);
-        let content = icons::symbolic(name, color, BELL_ICON_SIZE, scale, self.stage);
+        let content = icons::symbolic(name, &crate::theme::color(*color), BELL_ICON_SIZE, scale, self.stage);
         let content = content.as_ref().map_or(std::ptr::null_mut(), |c| c.as_ptr() as *mut ffi::ClutterContent);
         unsafe { ffi::clutter_actor_set_content(self.view.bell_icon, content) };
     }
@@ -406,12 +408,12 @@ impl Notifications {
         unsafe {
             ffi::clutter_actor_destroy_all_children(panel_box);
 
-            let title = ui::label(HEADER_FONT, "Notifications", &ui::TEXT_COLOR);
+            let title = ui::label(HEADER_FONT, "Notifications", ui::TEXT_COLOR);
             ffi::clutter_actor_add_child(panel_box, title);
             let title_y = SPACING + (HEADER_HEIGHT - ffi::clutter_actor_get_height(title)) / 2.0;
             ffi::clutter_actor_set_position(title, PADDING, title_y.floor());
             if !entries.is_empty() {
-                let clear = ui::button("Clear all", CLEAR_WIDTH, HEADER_HEIGHT, &ui::BUTTON_COLOR);
+                let clear = ui::button("Clear all", CLEAR_WIDTH, HEADER_HEIGHT, ui::BUTTON_COLOR);
                 ffi::clutter_actor_add_child(panel_box, clear);
                 ffi::clutter_actor_set_position(clear, width - CLEAR_WIDTH - SPACING, SPACING);
                 let weak = Rc::downgrade(self);
@@ -423,7 +425,7 @@ impl Notifications {
             let mut y = HEADER_HEIGHT + 2.0 * SPACING;
 
             if entries.is_empty() {
-                let none = ui::label(ui::BODY_FONT, "No notifications", &ui::HINT_COLOR);
+                let none = ui::label(ui::BODY_FONT, "No notifications", ui::HINT_COLOR);
                 ffi::clutter_actor_add_child(panel_box, none);
                 ffi::clutter_actor_set_position(none, PADDING, y);
                 y += ffi::clutter_actor_get_height(none) + SPACING;
@@ -491,7 +493,7 @@ impl Notifications {
             ffi::clutter_actor_set_position(line, SPACING, y);
             let line_width = width - 2.0 * SPACING;
             ffi::clutter_actor_set_size(line, line_width, MORE_HEIGHT);
-            let text = ui::label(ui::BODY_FONT, &format!("▾ {count} more"), &ui::HINT_COLOR);
+            let text = ui::label(ui::BODY_FONT, &format!("▾ {count} more"), ui::HINT_COLOR);
             ffi::clutter_actor_add_child(line, text);
             ffi::clutter_actor_set_position(
                 text,
@@ -515,7 +517,7 @@ impl Notifications {
     unsafe fn wire_card(self: &Rc<Self>, card: *mut ClutterActor, n: &Notification, width: f32, scale: f32) {
         unsafe {
             self.add_copy_button(card, n.copy_text(), width - 2.0 * (CLOSE_SIZE + SPACING), scale);
-            let remove = ui::button("✕", CLOSE_SIZE, CLOSE_SIZE, &ui::BUTTON_COLOR);
+            let remove = ui::button("✕", CLOSE_SIZE, CLOSE_SIZE, ui::BUTTON_COLOR);
             ffi::clutter_actor_add_child(card, remove);
             ffi::clutter_actor_set_position(remove, width - CLOSE_SIZE - SPACING, SPACING);
             let weak = Rc::downgrade(self);
@@ -532,7 +534,7 @@ impl Notifications {
 unsafe fn card(n: &Notification, width: f32) -> *mut ClutterActor {
     unsafe {
         let card = ffi::clutter_actor_new();
-        ffi::clutter_actor_set_background_color(card, &CARD_COLOR);
+        crate::theme::background(card, CARD_COLOR);
         let text_width = width - 2.0 * SPACING - 2.0 * (CLOSE_SIZE + SPACING);
         let heading = match (n.app_name.as_str(), n.received.as_str()) {
             ("", time) => time.to_owned(),

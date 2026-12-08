@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- A light style. The panel, taskbar, menus, launcher, overview, dialogs and
+  the lock screen follow the style chosen in GNOME Settings → Appearance (or
+  with the Dark Style switch), and change at once when it changes.
+
+### Fixed
+
+- Apps installed or updated while gnutshell runs get their icons without a new
+  login or a change of the icon theme.
+
 ## 0.1.2 (2026-11-28)
 
 ### Security

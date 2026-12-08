@@ -421,6 +421,7 @@ unsafe extern "C" {
     pub fn clutter_text_set_activatable(text: *mut ClutterText, activatable: gboolean);
     pub fn clutter_text_set_single_line_mode(text: *mut ClutterText, single_line: gboolean);
     pub fn clutter_text_set_cursor_color(text: *mut ClutterText, color: *const CoglColor);
+    pub fn clutter_text_set_color(text: *mut ClutterText, color: *const CoglColor);
 
     // display.h / meta-startup-notification.h / meta-launch-context.h
     pub fn meta_display_get_current_time_roundtrip(display: *mut MetaDisplay) -> u32;

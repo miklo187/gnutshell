@@ -185,17 +185,17 @@ impl Screenshots {
     pub fn new(display: *mut MetaDisplay, stage: *mut ClutterActor, notifications: Rc<Notifications>) -> Rc<Self> {
         let (overlay, marker, hint, swatch, swatch_color, swatch_code) = unsafe {
             let overlay = ffi::clutter_actor_new();
-            ffi::clutter_actor_set_background_color(overlay, &ui::DIM_COLOR);
+            crate::theme::background(overlay, ui::DIM_COLOR);
             ffi::clutter_actor_set_reactive(overlay, 1);
             ffi::clutter_actor_hide(overlay);
             let marker = ffi::clutter_actor_new();
             ffi::clutter_actor_set_background_color(marker, &SELECTION_COLOR);
             ffi::clutter_actor_add_child(overlay, marker);
-            let hint = ui::label(ui::ROW_FONT, AREA_HINT, &ui::TEXT_COLOR);
+            let hint = ui::label(ui::ROW_FONT, AREA_HINT, ui::TEXT_COLOR);
             ffi::clutter_actor_add_child(overlay, hint);
             let swatch = ffi::clutter_actor_new();
             ffi::clutter_actor_set_size(swatch, SWATCH_WIDTH, SWATCH_HEIGHT);
-            ffi::clutter_actor_set_background_color(swatch, &ui::BOX_COLOR);
+            crate::theme::background(swatch, ui::BOX_COLOR);
             ffi::clutter_actor_hide(swatch);
             ffi::clutter_actor_add_child(overlay, swatch);
             // A light frame sets the color off from the same color behind it.
@@ -203,13 +203,13 @@ impl Screenshots {
             let framed = SWATCH_COLOR_SIZE + 2.0 * SWATCH_FRAME;
             ffi::clutter_actor_set_size(frame, framed, framed);
             ffi::clutter_actor_set_position(frame, ((SWATCH_WIDTH - framed) / 2.0).floor(), 4.0);
-            ffi::clutter_actor_set_background_color(frame, &ui::TEXT_COLOR);
+            crate::theme::background(frame, ui::TEXT_COLOR);
             ffi::clutter_actor_add_child(swatch, frame);
             let swatch_color = ffi::clutter_actor_new();
             ffi::clutter_actor_set_size(swatch_color, SWATCH_COLOR_SIZE, SWATCH_COLOR_SIZE);
             ffi::clutter_actor_set_position(swatch_color, SWATCH_FRAME, SWATCH_FRAME);
             ffi::clutter_actor_add_child(frame, swatch_color);
-            let swatch_code = ui::label(ui::BODY_FONT, "#000000", &ui::TEXT_COLOR);
+            let swatch_code = ui::label(ui::BODY_FONT, "#000000", ui::TEXT_COLOR);
             ffi::clutter_actor_add_child(swatch, swatch_code);
             ffi::clutter_actor_set_position(swatch_code, 8.0, framed + 6.0);
             ffi::clutter_actor_add_child(stage, overlay);
@@ -405,14 +405,14 @@ impl Screenshots {
         let dim = if picking { &ui::TRANSPARENT } else { &ui::DIM_COLOR };
         self.end_flash();
         let grab = unsafe {
-            ffi::clutter_actor_set_background_color(self.overlay, dim);
+            crate::theme::background(self.overlay, *dim);
             ffi::clutter_actor_hide(self.swatch);
             ffi::clutter_actor_set_position(self.overlay, screen.x as f32, screen.y as f32);
             ffi::clutter_actor_set_size(self.overlay, screen.width as f32, screen.height as f32);
             ffi::clutter_actor_hide(self.marker);
             // The hint needs its own backdrop where nothing is dimmed.
             let backdrop = if picking { &ui::BOX_COLOR } else { &ui::TRANSPARENT };
-            ffi::clutter_actor_set_background_color(self.hint, backdrop);
+            crate::theme::background(self.hint, *backdrop);
             ffi::clutter_actor_show(self.overlay);
             ffi::clutter_actor_set_child_above_sibling(self.stage, self.overlay, std::ptr::null_mut());
             let grab = ffi::clutter_stage_grab(self.stage as *mut ffi::ClutterStage, self.overlay);

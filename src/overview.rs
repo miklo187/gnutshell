@@ -23,10 +23,10 @@ const SCROLLBAR_HIT: f32 = 16.0;
 const SCROLLBAR_WIDTH: f32 = 6.0;
 const SCROLLBAR_GAP: f32 = 12.0;
 const THUMB_MIN: f32 = 32.0;
-const BACKDROP: ffi::CoglColor = ffi::CoglColor::rgba(0, 0, 0, 0xd8);
-const TILE_COLOR: ffi::CoglColor = ffi::CoglColor::rgba(0x2c, 0x2c, 0x34, 0xff);
-const TRACK_COLOR: ffi::CoglColor = ffi::CoglColor::rgba(0xff, 0xff, 0xff, 0x18);
-const THUMB_COLOR: ffi::CoglColor = ffi::CoglColor::rgba(0xff, 0xff, 0xff, 0x80);
+const BACKDROP: crate::theme::Role = crate::theme::Role::Backdrop;
+const TILE_COLOR: crate::theme::Role = crate::theme::Role::Tile;
+const TRACK_COLOR: crate::theme::Role = crate::theme::Role::Overlay(0x18);
+const THUMB_COLOR: crate::theme::Role = crate::theme::Role::Overlay(0x80);
 
 /// Width of the panel button that opens the overview.
 pub const PANEL_BUTTON_WIDTH: f32 = 36.0;
@@ -154,7 +154,7 @@ impl Overview {
     pub fn new(display: *mut MetaDisplay, stage: *mut ClutterActor, kind: Kind) -> Rc<Self> {
         let overview = unsafe {
             let overlay = ffi::clutter_actor_new();
-            ffi::clutter_actor_set_background_color(overlay, &BACKDROP);
+            crate::theme::background(overlay, BACKDROP);
             ffi::clutter_actor_set_reactive(overlay, 1);
             ffi::clutter_actor_hide(overlay);
 
@@ -168,13 +168,13 @@ impl Overview {
             ffi::clutter_actor_set_reactive(scrollbar, 1);
             ffi::clutter_actor_add_child(overlay, scrollbar);
             let track = ffi::clutter_actor_new();
-            ffi::clutter_actor_set_background_color(track, &TRACK_COLOR);
+            crate::theme::background(track, TRACK_COLOR);
             ffi::clutter_actor_add_child(scrollbar, track);
             let thumb = ffi::clutter_actor_new();
-            ffi::clutter_actor_set_background_color(thumb, &THUMB_COLOR);
+            crate::theme::background(thumb, THUMB_COLOR);
             ffi::clutter_actor_add_child(scrollbar, thumb);
 
-            let empty = ui::label(ui::ROW_FONT, "No open windows", &ui::HINT_COLOR);
+            let empty = ui::label(ui::ROW_FONT, "No open windows", ui::HINT_COLOR);
             ffi::clutter_actor_add_child(overlay, empty);
 
             ffi::clutter_actor_add_child(stage, overlay);
@@ -433,14 +433,14 @@ impl Overview {
         let tile = unsafe {
             let tile = ffi::clutter_actor_new();
             ffi::clutter_actor_set_size(tile, TILE_WIDTH, TILE_HEIGHT);
-            ffi::clutter_actor_set_background_color(tile, &TILE_COLOR);
+            crate::theme::background(tile, TILE_COLOR);
             ffi::clutter_actor_set_reactive(tile, 1);
             ffi::clutter_actor_add_child(self.grid, tile);
 
             let icon = windows::icon(window, ICON_SIZE, scale, self.stage);
             windows::add_icon(tile, icon.as_ref(), ICON_SIZE, TILE_PADDING, TILE_PADDING);
             let text_x = TILE_PADDING + if icon.is_some() { ICON_SIZE + 8.0 } else { 0.0 };
-            let title = ui::label(ui::BODY_FONT, &windows::title(window), &ui::TEXT_COLOR);
+            let title = ui::label(ui::BODY_FONT, &windows::title(window), ui::TEXT_COLOR);
             ffi::clutter_text_set_ellipsize(title as *mut ffi::ClutterText, ffi::PANGO_ELLIPSIZE_END);
             ffi::clutter_actor_set_width(title, TILE_WIDTH - text_x - TILE_PADDING);
             ffi::clutter_actor_set_position(title, text_x, TILE_PADDING);
@@ -503,7 +503,7 @@ impl Overview {
         let state = self.state.borrow();
         for (index, tile) in state.tiles.iter().enumerate() {
             let color = if index == state.selected { &ui::SELECTED_COLOR } else { &TILE_COLOR };
-            unsafe { ffi::clutter_actor_set_background_color(*tile, color) };
+            unsafe { crate::theme::background(*tile, *color) };
         }
     }
 

@@ -26,9 +26,9 @@ use std::os::fd::OwnedFd;
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 
-const BACKGROUND: ffi::CoglColor = ffi::CoglColor::rgba(0x10, 0x10, 0x14, 0xff);
-const ENTRY_BG: ffi::CoglColor = ffi::CoglColor::rgba(0x2a, 0x2a, 0x32, 0xff);
-const ERROR_COLOR: ffi::CoglColor = ffi::CoglColor::rgba(0xff, 0x7b, 0x63, 0xff);
+const BACKGROUND: crate::theme::Role = crate::theme::Role::Lock;
+const ENTRY_BG: crate::theme::Role = crate::theme::Role::Entry;
+const ERROR_COLOR: crate::theme::Role = crate::theme::Role::Error;
 const TIME_FONT: &CStr = c"Sans Light 64";
 const DATE_FONT: &CStr = c"Sans 16";
 const USER_FONT: &CStr = c"Sans Bold 14";
@@ -128,36 +128,36 @@ impl LockScreen {
     pub fn new(display: *mut MetaDisplay, stage: *mut ClutterActor, on_change: Box<dyn Fn(bool)>) -> Rc<Self> {
         let lock = unsafe {
             let overlay = ffi::clutter_actor_new();
-            ffi::clutter_actor_set_background_color(overlay, &BACKGROUND);
+            crate::theme::background(overlay, BACKGROUND);
             ffi::clutter_actor_set_reactive(overlay, 1);
             ffi::clutter_actor_hide(overlay);
 
-            let time = ui::label(TIME_FONT, "", &ui::TEXT_COLOR);
-            let date = ui::label(DATE_FONT, "", &ui::TEXT_COLOR);
+            let time = ui::label(TIME_FONT, "", ui::TEXT_COLOR);
+            let date = ui::label(DATE_FONT, "", ui::TEXT_COLOR);
             let name = glib::real_name().to_string_lossy().into_owned();
             let name = if name.is_empty() || name == "Unknown" {
                 glib::user_name().to_string_lossy().into_owned()
             } else {
                 name
             };
-            let user = ui::label(USER_FONT, &name, &ui::TEXT_COLOR);
+            let user = ui::label(USER_FONT, &name, ui::TEXT_COLOR);
 
             let entry_bg = ffi::clutter_actor_new();
-            ffi::clutter_actor_set_background_color(entry_bg, &ENTRY_BG);
+            crate::theme::background(entry_bg, ENTRY_BG);
             ffi::clutter_actor_set_reactive(entry_bg, 1);
-            let hint = ui::label(ENTRY_FONT, "Password", &ui::HINT_COLOR);
-            let entry = ui::label(ENTRY_FONT, "", &ui::TEXT_COLOR);
+            let hint = ui::label(ENTRY_FONT, "Password", ui::HINT_COLOR);
+            let entry = ui::label(ENTRY_FONT, "", ui::TEXT_COLOR);
             let text = entry as *mut ClutterText;
             ffi::clutter_text_set_editable(text, 1);
             ffi::clutter_text_set_activatable(text, 1);
             ffi::clutter_text_set_single_line_mode(text, 1);
             ffi::clutter_text_set_password_char(text, BULLET);
-            ffi::clutter_text_set_cursor_color(text, &ui::TEXT_COLOR);
+            crate::theme::cursor(text.cast(), ui::TEXT_COLOR);
             ffi::clutter_actor_set_reactive(entry, 1);
             ffi::clutter_actor_add_child(entry_bg, hint);
             ffi::clutter_actor_add_child(entry_bg, entry);
 
-            let status = ui::label(ui::BODY_FONT, "", &ERROR_COLOR);
+            let status = ui::label(ui::BODY_FONT, "", ERROR_COLOR);
             ffi::clutter_text_set_line_wrap(status as *mut ClutterText, 1);
 
             for a in [time, date, user, entry_bg, status] {

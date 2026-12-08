@@ -19,8 +19,8 @@ const ARROW_WIDTH: f32 = 36.0;
 /// Always as many, so that the size does not change from month to month.
 const WEEKS: usize = 6;
 const DATE_FONT: &CStr = c"Sans Bold 12";
-const TODAY_COLOR: ffi::CoglColor = ui::SELECTED_COLOR;
-const HOVER_COLOR: ffi::CoglColor = ffi::CoglColor::rgba(0xff, 0xff, 0xff, 0x20);
+const TODAY_COLOR: crate::theme::Role = ui::ACCENT_COLOR;
+const HOVER_COLOR: crate::theme::Role = crate::theme::Role::Overlay(0x20);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Date {
@@ -132,11 +132,11 @@ unsafe fn centered(
     parent: *mut ClutterActor,
     font: &CStr,
     text: &str,
-    color: &ffi::CoglColor,
+    color: &crate::theme::Role,
     (x, y, width, height): (f32, f32, f32, f32),
 ) {
     unsafe {
-        let label = ui::label(font, text, color);
+        let label = ui::label(font, text, *color);
         ffi::clutter_actor_add_child(parent, label);
         ffi::clutter_actor_set_position(
             label,
@@ -223,12 +223,18 @@ impl Notifications {
                     let cell_x = left + column as f32 * CELL_WIDTH;
                     if *day == today {
                         let mark = ffi::clutter_actor_new();
-                        ffi::clutter_actor_set_background_color(mark, &TODAY_COLOR);
+                        crate::theme::background(mark, TODAY_COLOR);
                         ffi::clutter_actor_set_size(mark, CELL_WIDTH - 6.0, CELL_HEIGHT - 4.0);
                         ffi::clutter_actor_set_position(mark, cell_x + 3.0, y + 2.0);
                         ffi::clutter_actor_add_child(calendar, mark);
                     }
-                    let color = if day.month == month || *day == today { &ui::TEXT_COLOR } else { &ui::HINT_COLOR };
+                    let color = if *day == today {
+                        &crate::theme::Role::OnAccent
+                    } else if day.month == month {
+                        &ui::TEXT_COLOR
+                    } else {
+                        &ui::HINT_COLOR
+                    };
                     centered(calendar, ui::BODY_FONT, &day.day.to_string(), color, (cell_x, y, CELL_WIDTH, CELL_HEIGHT));
                 }
                 y += CELL_HEIGHT;

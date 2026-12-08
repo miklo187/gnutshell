@@ -28,7 +28,7 @@ const BAR_HEIGHT: f32 = 2.0;
 const BAR_STEP: f32 = 5.0;
 /// Space between rows and the scrollbar.
 const SCROLLBAR_GAP: f32 = 10.0;
-const SCROLLBAR_COLOR: ffi::CoglColor = ffi::CoglColor::rgba(0xff, 0xff, 0xff, 0x50);
+const SCROLLBAR_COLOR: crate::theme::Role = crate::theme::Role::Overlay(0x50);
 
 /// Opens the menu of an app, by desktop file id, at a point on the stage.
 type MenuHandler = Rc<dyn Fn(String, f32, f32)>;
@@ -64,28 +64,24 @@ impl Launcher {
     pub fn new(display: *mut MetaDisplay, stage: *mut ClutterActor) -> Rc<Self> {
         let launcher = unsafe {
             let overlay = ffi::clutter_actor_new();
-            ffi::clutter_actor_set_background_color(overlay, &DIM_COLOR);
+            crate::theme::background(overlay, DIM_COLOR);
             ffi::clutter_actor_set_reactive(overlay, 1);
             ffi::clutter_actor_hide(overlay);
 
             let panel = ffi::clutter_actor_new();
-            ffi::clutter_actor_set_background_color(panel, &BOX_COLOR);
+            crate::theme::background(panel, BOX_COLOR);
             ffi::clutter_actor_set_reactive(panel, 1);
             ffi::clutter_actor_add_child(overlay, panel);
 
-            let hint = ffi::clutter_text_new_full(
-                ENTRY_FONT.as_ptr(),
-                c"Type to search apps".as_ptr(),
-                &HINT_COLOR,
-            );
+            let hint = ui::label(ENTRY_FONT, "Type to search apps", HINT_COLOR);
             ffi::clutter_actor_add_child(panel, hint);
 
-            let entry = ffi::clutter_text_new_full(ENTRY_FONT.as_ptr(), c"".as_ptr(), &TEXT_COLOR);
+            let entry = ui::label(ENTRY_FONT, "", TEXT_COLOR);
             let text = entry as *mut ClutterText;
             ffi::clutter_text_set_editable(text, 1);
             ffi::clutter_text_set_activatable(text, 1);
             ffi::clutter_text_set_single_line_mode(text, 1);
-            ffi::clutter_text_set_cursor_color(text, &TEXT_COLOR);
+            crate::theme::cursor(text.cast(), TEXT_COLOR);
             ffi::clutter_actor_set_reactive(entry, 1);
             ffi::clutter_actor_add_child(panel, entry);
 
@@ -93,7 +89,7 @@ impl Launcher {
             ffi::clutter_actor_add_child(panel, results);
 
             let scrollbar = ffi::clutter_actor_new();
-            ffi::clutter_actor_set_background_color(scrollbar, &SCROLLBAR_COLOR);
+            crate::theme::background(scrollbar, SCROLLBAR_COLOR);
             ffi::clutter_actor_add_child(panel, scrollbar);
 
             ffi::clutter_actor_add_child(stage, overlay);
@@ -191,10 +187,7 @@ impl Launcher {
         if self.is_visible() {
             return;
         }
-        let mut apps: Vec<gio::AppInfo> =
-            gio::AppInfo::all().into_iter().filter(|a| a.should_show()).collect();
-        apps.sort_by_cached_key(|a| a.display_name().to_lowercase());
-        self.state.borrow_mut().apps = apps;
+        self.state.borrow_mut().apps = installed_apps();
 
         unsafe {
             self.layout();
@@ -218,6 +211,28 @@ impl Launcher {
         let mut state = self.state.borrow_mut();
         state.apps.clear();
         state.matches.clear();
+    }
+
+    /// Apps or icons changed: list them again if the launcher is open, keeping
+    /// the search and the selected app.
+    pub fn reload(&self) {
+        if !self.is_visible() {
+            return;
+        }
+        let apps = installed_apps();
+        let query = self.query();
+        {
+            let mut state = self.state.borrow_mut();
+            let selected = state.matches.get(state.selected).and_then(|&i| state.apps[i].id());
+            state.matches = rank(&apps, &query);
+            state.selected = selected
+                .and_then(|id| state.matches.iter().position(|&i| apps[i].id().as_ref() == Some(&id)))
+                .unwrap_or(0);
+            state.apps = apps;
+            let (offset, total) = (state.offset, state.matches.len());
+            state.offset = ui::scroll_to_show(offset, total, MAX_RESULTS, state.selected);
+        }
+        self.render_results();
     }
 
     /// Set the search text programmatically (used by the debug hook).
@@ -422,6 +437,14 @@ pub fn add_panel_button(panel: *mut ClutterActor, height: f32, pressed: impl Fn(
     let top = ((height - (2.0 * BAR_STEP + BAR_HEIGHT)) / 2.0).floor();
     let bars: Vec<_> = (0..3).map(|i| (x, top + i as f32 * BAR_STEP, BAR_WIDTH, BAR_HEIGHT)).collect();
     ui::panel_button(panel, 0.0, PANEL_BUTTON_WIDTH, height, &bars, pressed);
+}
+
+/// The apps the launcher lists, by name.
+fn installed_apps() -> Vec<gio::AppInfo> {
+    let mut apps: Vec<gio::AppInfo> =
+        gio::AppInfo::all().into_iter().filter(|a| a.should_show()).collect();
+    apps.sort_by_cached_key(|a| a.display_name().to_lowercase());
+    apps
 }
 
 /// Rank apps against `query`. Empty query lists everything alphabetically.

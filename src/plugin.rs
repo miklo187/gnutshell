@@ -1,7 +1,7 @@
 //! `MetaPlugin` subclassing support plus the gnutshell shell plugin itself.
 
 use crate::background::Background;
-use crate::ffi::{self, ClutterActor, CoglColor, MetaDisplay, MtkRectangle};
+use crate::ffi::{self, ClutterActor, MetaDisplay, MtkRectangle};
 use crate::launcher::Launcher;
 use crate::overview::{Kind, Overview};
 use crate::pins::Pins;
@@ -160,8 +160,8 @@ unsafe extern "C" fn vfunc_show_window_menu_for_rect<T: MetaPluginImpl>(
 // =============================================================================
 
 const PANEL_HEIGHT: i32 = 32;
-const PANEL_COLOR: CoglColor = CoglColor::rgba(0x16, 0x16, 0x1a, 0xff);
-const TEXT_COLOR: CoglColor = CoglColor::rgba(0xf0, 0xf0, 0xf0, 0xff);
+const PANEL_COLOR: crate::theme::Role = crate::theme::Role::Panel;
+const TEXT_COLOR: crate::theme::Role = crate::theme::Role::Text;
 const CLOCK_FONT: &std::ffi::CStr = c"Sans Bold 10";
 const CLOCK_FORMAT: &str = "%a %e %b  %H:%M";
 
@@ -366,6 +366,7 @@ impl imp::GnutshellPlugin {
 
     fn build_shell(&self) {
         INSTANCE.with(|i| i.borrow().set(Some(&*self.obj())));
+        crate::theme::init();
         let display = self.obj().upcast_ref::<MetaPlugin>().display();
 
         unsafe {
@@ -377,8 +378,8 @@ impl imp::GnutshellPlugin {
 
             // Top panel with a centered clock, above all windows.
             let panel = ffi::clutter_actor_new();
-            ffi::clutter_actor_set_background_color(panel, &PANEL_COLOR);
-            let clock = ffi::clutter_text_new_full(CLOCK_FONT.as_ptr(), c"".as_ptr(), &TEXT_COLOR);
+            crate::theme::background(panel, PANEL_COLOR);
+            let clock = crate::ui::label(CLOCK_FONT, "", TEXT_COLOR);
             ffi::clutter_actor_add_child(panel, clock);
             ffi::clutter_actor_add_child(stage, panel);
             let weak = self.obj().downgrade();
@@ -445,7 +446,12 @@ impl imp::GnutshellPlugin {
                 pins: pins.clone(),
                 shortcuts: shortcuts.clone(),
             });
-            crate::icons::watch_theme_changes();
+            let weak = self.obj().downgrade();
+            crate::icons::watch_changes(move || {
+                if let Some(plugin) = weak.upgrade() {
+                    plugin.imp().redraw_icons();
+                }
+            });
             *self.launcher.borrow_mut() = Some(Launcher::new(display, stage));
             let switcher = Switcher::new(display, stage);
             let weak_switcher = Rc::downgrade(&switcher);
@@ -860,6 +866,20 @@ impl imp::GnutshellPlugin {
             }
             None
         });
+    }
+
+    /// Apps or icon files changed: draw the app icons on screen again.
+    fn redraw_icons(&self) {
+        let launcher = self.launcher.borrow().clone();
+        if let Some(launcher) = launcher {
+            launcher.reload();
+        }
+        let views = self.shell.borrow().as_ref().map(|s| (s.shortcuts.clone(), s.window_tracker.clone()));
+        if let Some((shortcuts, tracker)) = views {
+            shortcuts.invalidate();
+            // Redraws the shortcuts, the taskbar, the overview and the switcher.
+            tracker.queue();
+        }
     }
 
     fn refresh_shortcuts(&self) {

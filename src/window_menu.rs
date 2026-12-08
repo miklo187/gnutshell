@@ -17,7 +17,7 @@ const ROW_HEIGHT: f32 = 32.0;
 const SEPARATOR_HEIGHT: f32 = 9.0;
 /// Room for the check mark left of the labels.
 const CHECK_WIDTH: f32 = 24.0;
-const SEPARATOR_COLOR: ffi::CoglColor = ffi::CoglColor::rgba(0xff, 0xff, 0xff, 0x28);
+const SEPARATOR_COLOR: crate::theme::Role = crate::theme::Role::Overlay(0x28);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
@@ -241,7 +241,7 @@ impl WindowMenu {
             ffi::clutter_actor_set_reactive(overlay, 1);
             ffi::clutter_actor_hide(overlay);
             let menu = ffi::clutter_actor_new();
-            ffi::clutter_actor_set_background_color(menu, &ui::BOX_COLOR);
+            crate::theme::background(menu, ui::BOX_COLOR);
             ffi::clutter_actor_set_reactive(menu, 1);
             ffi::clutter_actor_add_child(overlay, menu);
             ffi::clutter_actor_add_child(stage, overlay);
@@ -292,7 +292,7 @@ impl WindowMenu {
             if entry.new_group {
                 unsafe {
                     let line = ffi::clutter_actor_new();
-                    ffi::clutter_actor_set_background_color(line, &SEPARATOR_COLOR);
+                    crate::theme::background(line, SEPARATOR_COLOR);
                     ffi::clutter_actor_set_size(line, WIDTH - 2.0 * PADDING, 1.0);
                     ffi::clutter_actor_set_position(line, PADDING, top + (SEPARATOR_HEIGHT / 2.0).floor());
                     ffi::clutter_actor_add_child(self.menu, line);
@@ -415,7 +415,7 @@ impl WindowMenu {
             let color = if entry.enabled { &ui::TEXT_COLOR } else { &ui::HINT_COLOR };
             for (text, x, shown) in [("✓", 8.0, entry.checked), (entry.label, 8.0 + CHECK_WIDTH, true)] {
                 if shown {
-                    let label = ui::label(ui::ROW_FONT, text, color);
+                    let label = ui::label(ui::ROW_FONT, text, *color);
                     ffi::clutter_actor_add_child(row, label);
                     let y = (ROW_HEIGHT - ffi::clutter_actor_get_height(label)) / 2.0;
                     ffi::clutter_actor_set_position(label, x, y.floor());
@@ -445,7 +445,7 @@ impl WindowMenu {
         state.selected = selected;
         for (index, row) in state.rows.iter().enumerate() {
             let color = if selected == Some(index) { &ui::SELECTED_COLOR } else { &ui::TRANSPARENT };
-            unsafe { ffi::clutter_actor_set_background_color(*row, color) };
+            unsafe { crate::theme::background(*row, *color) };
         }
     }
 

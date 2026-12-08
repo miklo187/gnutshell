@@ -6,21 +6,37 @@
 //! through cairo, into a premultiplied ARGB32 surface that is uploaded as a
 //! Cogl texture. The resulting `ClutterContent`s are cached per icon and pixel
 //! size, and can be shared by any number of actors.
+//!
+//! The cache is dropped when apps, icon files or the icon theme change; see
+//! [`watch_changes`].
 
 use crate::ffi::{self, ClutterActor, MetaWindow};
 use gio::prelude::*;
 use glib::translate::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::ffi::{CStr, CString, c_char};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::time::Duration;
 
 /// Fallback for apps and windows that have no usable icon.
 const FALLBACK_ICON: &str = "application-x-executable";
+/// How long changes to apps and icon files are collected before a reload, as
+/// an installation writes many files.
+const RELOAD_DELAY: Duration = Duration::from_secs(1);
 
 thread_local! {
     static CACHE: RefCell<Cache> = RefCell::default();
-    static SETTINGS: RefCell<Option<gio::Settings>> = const { RefCell::new(None) };
+    static SOURCES: RefCell<Option<Sources>> = const { RefCell::new(None) };
+    static LISTENER: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
+    static RELOAD_QUEUED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// What reports changes for as long as it is kept.
+struct Sources {
+    _settings: Option<gio::Settings>,
+    _apps: gio::AppInfoMonitor,
 }
 
 #[derive(Default)]
@@ -30,6 +46,8 @@ struct Cache {
     contents: HashMap<(String, i32), Option<glib::Object>>,
     /// window app-id candidates -> desktop app
     window_apps: HashMap<String, Option<gio_unix::DesktopAppInfo>>,
+    /// Watches on icons given as a file path, outside any theme.
+    files: HashMap<PathBuf, Option<gio::FileMonitor>>,
 }
 
 /// Content for `icon` at `size` logical pixels and `scale`, or the generic
@@ -72,15 +90,67 @@ pub fn symbolic(
     content
 }
 
-/// Drop cached icons whenever the `icon-theme` setting changes.
-pub fn watch_theme_changes() {
-    let Some(settings) = interface_settings() else { return };
-    settings.connect_changed(Some("icon-theme"), |_, _| {
-        glib::g_debug!("gnutshell", "icon theme changed, clearing icon cache");
-        CACHE.with_borrow_mut(|c| *c = Cache::default());
+/// Drop cached icons when the installed apps, the icon files or the
+/// `icon-theme` setting change, then run `changed` so that icons on screen are
+/// drawn again.
+pub fn watch_changes(changed: impl Fn() + 'static) {
+    LISTENER.with_borrow_mut(|l| *l = Some(Rc::new(changed)));
+    let settings = interface_settings();
+    if let Some(settings) = &settings {
+        settings.connect_changed(Some("icon-theme"), |_, _| reload());
+    }
+    let apps = gio::AppInfoMonitor::get();
+    // Icon files may follow their desktop file; the file watches see those.
+    apps.connect_changed(|_| queue_reload());
+    // The monitor stays silent until the apps have been read.
+    drop(gio::AppInfo::all());
+    SOURCES.with_borrow_mut(|s| *s = Some(Sources { _settings: settings, _apps: apps }));
+}
+
+/// Reload after [`RELOAD_DELAY`]. Changes in the meantime join that reload;
+/// they do not postpone it.
+fn queue_reload() {
+    if RELOAD_QUEUED.replace(true) {
+        return;
+    }
+    glib::timeout_add_local_once(RELOAD_DELAY, || {
+        RELOAD_QUEUED.set(false);
+        reload();
     });
-    // The handler lives as long as the settings object: keep it for good.
-    SETTINGS.with_borrow_mut(|s| *s = Some(settings));
+}
+
+fn reload() {
+    glib::g_debug!("gnutshell", "apps or icons changed, clearing icon cache");
+    // Dropped outside the borrow, with its file watches.
+    drop(CACHE.take());
+    // Arms the app monitor for the next change.
+    drop(gio::AppInfo::all());
+    let listener = LISTENER.with_borrow(Clone::clone);
+    if let Some(listener) = listener {
+        listener();
+    }
+}
+
+/// Queue a reload when `path` changes. A path that does not exist yet is
+/// reported once it appears.
+fn watch(path: &Path, directory: bool) -> Option<gio::FileMonitor> {
+    let file = gio::File::for_path(path);
+    let flags = gio::FileMonitorFlags::WATCH_MOVES;
+    let monitor = if directory {
+        file.monitor_directory(flags, gio::Cancellable::NONE)
+    } else {
+        file.monitor_file(flags, gio::Cancellable::NONE)
+    };
+    match monitor {
+        Ok(monitor) => {
+            monitor.connect_changed(|_, _, _, _| queue_reload());
+            Some(monitor)
+        }
+        Err(e) => {
+            glib::g_debug!("gnutshell", "cannot watch {}: {e}", path.display());
+            None
+        }
+    }
 }
 
 /// Best-effort desktop app for a window: sandboxed / GTK application id,
@@ -132,6 +202,12 @@ fn load_cached(icon: &gio::Icon, px: i32, stage: *mut ClutterActor) -> Option<gl
     let key = (IconExt::to_string(icon)?.to_string(), px);
     if let Some(hit) = CACHE.with_borrow(|c| c.contents.get(&key).cloned()) {
         return hit;
+    }
+    if let Some(path) = icon.downcast_ref::<gio::FileIcon>().and_then(|i| i.file().path()) {
+        // Before loading, so that no write goes unnoticed.
+        CACHE.with_borrow_mut(|c| {
+            c.files.entry(path).or_insert_with_key(|path| watch(path, false));
+        });
     }
     let content = resolve(icon, px).and_then(|path| load_file(&path, px, stage));
     CACHE.with_borrow_mut(|c| c.contents.insert(key, content.clone()));
@@ -346,6 +422,8 @@ struct Theme {
 struct IconTheme {
     themes: Vec<Theme>,
     pixmaps: Vec<PathBuf>,
+    /// Watches on the directories that were read, kept as long as the index.
+    _watches: Vec<gio::FileMonitor>,
 }
 
 impl IconTheme {
@@ -354,11 +432,16 @@ impl IconTheme {
         let mut themes = Vec::new();
         let mut seen = HashSet::new();
         let mut queue = vec![current_theme_name()];
+        let pixmaps: Vec<PathBuf> = data_dirs().into_iter().map(|d| d.join("pixmaps")).collect();
+        let mut watches = Watches::default();
+        for dir in bases.iter().chain(&pixmaps) {
+            watches.add(dir);
+        }
         while let Some(name) = queue.pop() {
             if !seen.insert(name.clone()) {
                 continue;
             }
-            if let Some((theme, inherits)) = Theme::load(&bases, &name) {
+            if let Some((theme, inherits)) = Theme::load(&bases, &name, &mut watches) {
                 themes.push(theme);
                 // Depth-first in declared order.
                 queue.extend(inherits.into_iter().rev());
@@ -367,8 +450,7 @@ impl IconTheme {
                 queue.push("hicolor".into());
             }
         }
-        let pixmaps = data_dirs().into_iter().map(|d| d.join("pixmaps")).collect();
-        Self { themes, pixmaps }
+        Self { themes, pixmaps, _watches: watches.monitors }
     }
 
     fn lookup(&self, name: &str, px: i32) -> Option<PathBuf> {
@@ -392,7 +474,11 @@ impl IconTheme {
 impl Theme {
     /// Load the theme's `index.theme` and index every icon file it contains.
     /// Returns the theme and its `Inherits` list.
-    fn load(bases: &[PathBuf], name: &str) -> Option<(Self, Vec<String>)> {
+    fn load(bases: &[PathBuf], name: &str, watches: &mut Watches) -> Option<(Self, Vec<String>)> {
+        // The theme's own directory first: its `index.theme` may come late.
+        for base in bases {
+            watches.add_existing(&base.join(name));
+        }
         let index = bases.iter().map(|b| b.join(name).join("index.theme")).find(|p| p.is_file())?;
         let kf = glib::KeyFile::new();
         // Icon theme lists are comma-separated, not GKeyFile's default ';'.
@@ -421,6 +507,10 @@ impl Theme {
             let dir_index = dirs.len();
             dirs.push(Dir { size, scale: int("Scale", 1), kind });
             for base in bases {
+                // Watched before it is read, so that no file goes unnoticed.
+                for dir in levels(&base.join(name), &sub) {
+                    watches.add_existing(&dir);
+                }
                 let Ok(entries) = std::fs::read_dir(base.join(name).join(&sub)) else { continue };
                 for entry in entries.flatten() {
                     let path = entry.path();
@@ -448,6 +538,40 @@ impl Theme {
             })
             .map(|(_, path)| path.clone())
     }
+}
+
+/// Directory watches, one per directory.
+#[derive(Default)]
+struct Watches {
+    seen: HashSet<PathBuf>,
+    monitors: Vec<gio::FileMonitor>,
+}
+
+impl Watches {
+    fn add(&mut self, dir: &Path) {
+        if self.seen.insert(dir.to_owned()) {
+            self.monitors.extend(watch(dir, true));
+        }
+    }
+
+    /// Missing directories are left to the watch on their parent.
+    fn add_existing(&mut self, dir: &Path) {
+        if !self.seen.contains(dir) && dir.is_dir() {
+            self.add(dir);
+        }
+    }
+}
+
+/// Every directory from below `root` down to `root/sub`, outermost first: a
+/// new one is seen by the watch on the one above it.
+fn levels(root: &Path, sub: &str) -> Vec<PathBuf> {
+    Path::new(sub)
+        .components()
+        .scan(root.to_owned(), |dir, part| {
+            dir.push(part);
+            Some(dir.clone())
+        })
+        .collect()
 }
 
 fn interface_settings() -> Option<gio::Settings> {
@@ -489,7 +613,18 @@ fn cstr(p: *const c_char) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Dir, DirKind};
+    use super::{Dir, DirKind, levels};
+    use std::path::{Path, PathBuf};
+
+    #[test]
+    fn every_level_of_a_theme_subdirectory() {
+        let root = Path::new("/icons/hicolor");
+        assert_eq!(
+            levels(root, "48x48/apps"),
+            [PathBuf::from("/icons/hicolor/48x48"), PathBuf::from("/icons/hicolor/48x48/apps")]
+        );
+        assert!(levels(root, "").is_empty());
+    }
 
     #[test]
     fn fixed_distance() {
